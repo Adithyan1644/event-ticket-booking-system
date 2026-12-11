@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment variables (keep real passwords/secrets out of Git!)
+.env
+.env.test
+.env.local
+
+# Build outputs
+dist/
+build/
+
+# Test coverage & logs
+coverage/
+*.log
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
