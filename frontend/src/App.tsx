@@ -6,6 +6,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { HomePage } from './pages/HomePage';
+import { MyBookingsPage } from './pages/MyBookingsPage';
 
 const AppShell: React.FC = () => (
   <div className="min-h-screen flex flex-col">
@@ -39,7 +40,7 @@ export const App: React.FC = () => {
             }
           >
             <Route path="/" element={<HomePage />} />
-            <Route path="/my-bookings" element={<PlaceholderPage title="My Bookings" />} />
+            <Route path="/my-bookings" element={<MyBookingsPage />} />
             <Route
               path="/admin"
               element={
