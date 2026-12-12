@@ -1,11 +1,19 @@
 # STAGEPASS — Event Ticket Booking System
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-stagepass--etbs.onrender.com-3730A3?style=for-the-badge)](https://stagepass-etbs.onrender.com)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-047857?style=for-the-badge)](https://www.postgresql.org/)
+[![Tests](https://img.shields.io/badge/Tests-28%20Passing%20(95.87%25%20Cov)-047857?style=for-the-badge)](docs/test-report.txt)
+
 A full-stack **Event Ticket Booking System** built using **Test-Driven Development (TDD)**, clean layered architecture (SOLID principles), **PostgreSQL**, **Express + TypeScript**, and **React + Tailwind CSS**.
+
+> **Live Deployed Application:** **[https://stagepass-etbs.onrender.com](https://stagepass-etbs.onrender.com)**  
+> *(Single unified deployment serving both the React SPA and REST API backed by hosted PostgreSQL. Note: hosted on Render's free tier, so the initial request after idle sleep may take ~20–30 seconds to wake up.)*
 
 ---
 
 ## Table of Contents
 
+- [Live Demo](#live-demo)
 - [Project Overview](#project-overview)
 - [Tech Stack](#tech-stack)
 - [Features & Business Rules](#features--business-rules)
@@ -15,6 +23,16 @@ A full-stack **Event Ticket Booking System** built using **Test-Driven Developme
 - [Screenshots](#screenshots)
 - [Test Report](#test-report)
 - [My AI Usage](#my-ai-usage)
+
+---
+
+## Live Demo
+
+- **Application URL:** [https://stagepass-etbs.onrender.com](https://stagepass-etbs.onrender.com)
+- **Health Check:** [https://stagepass-etbs.onrender.com/api/health](https://stagepass-etbs.onrender.com/api/health)
+- **Demo Accounts (Pre-seeded):**
+  - **User:** `user@etbs.com` / `User@123` (or click **Use Demo User** on Login)
+  - **Admin:** `admin@etbs.com` / `Admin@123` (or click **Use Demo Admin** on Login)
 
 ---
 
@@ -123,6 +141,7 @@ ETBS/
 ├── prompts/
 │   └── antigravity-chat-session.jsonl  # Raw unedited AI conversation log
 ├── .gitignore
+├── render.yaml                  # Single-link Render Blueprint (Web + PostgreSQL)
 └── README.md
 ```
 
