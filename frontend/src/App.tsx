@@ -5,6 +5,7 @@ import { Navbar } from './components/Navbar';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { HomePage } from './pages/HomePage';
 
 const AppShell: React.FC = () => (
   <div className="min-h-screen flex flex-col">
@@ -37,7 +38,7 @@ export const App: React.FC = () => {
               </ProtectedRoute>
             }
           >
-            <Route path="/" element={<PlaceholderPage title="Upcoming Events Dashboard" />} />
+            <Route path="/" element={<HomePage />} />
             <Route path="/my-bookings" element={<PlaceholderPage title="My Bookings" />} />
             <Route
               path="/admin"
