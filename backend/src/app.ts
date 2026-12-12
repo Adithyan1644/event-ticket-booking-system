@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes';
 import eventRoutes from './routes/event.routes';
+import bookingRoutes from './routes/booking.routes';
 import { errorHandler } from './middlewares/error.middleware';
 
 const app = express();
@@ -19,6 +20,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api/bookings', bookingRoutes);
 
 // Centralized error handler (must be registered after all routes)
 app.use(errorHandler);
