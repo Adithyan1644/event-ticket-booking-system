@@ -345,4 +345,29 @@ describe('Events Endpoints (TDD)', () => {
       expect(found).toBeNull();
     });
   });
+
+  describe('Edge Cases & Validation', () => {
+    it('should return 404 when updating or deleting a non-existent event and 400 on invalid ID/query params', async () => {
+      const notFoundPut = await request(app)
+        .put('/api/events/999999')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Ghost Event' });
+      expect(notFoundPut.status).toBe(404);
+
+      const notFoundDelete = await request(app)
+        .delete('/api/events/999999')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(notFoundDelete.status).toBe(404);
+
+      const badId = await request(app)
+        .delete('/api/events/not-a-number')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(badId.status).toBe(400);
+
+      const badQuery = await request(app)
+        .get('/api/events/search?minPrice=-5')
+        .set('Authorization', `Bearer ${userToken}`);
+      expect(badQuery.status).toBe(400);
+    });
+  });
 });

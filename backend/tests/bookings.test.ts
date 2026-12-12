@@ -301,4 +301,31 @@ describe('Bookings, Add-Seats & Cancellation (TDD)', () => {
       expect(unchangedBooking?.status).toBe(BookingStatus.CONFIRMED);
     });
   });
+
+  describe('Not Found & Invalid ID Edge Cases', () => {
+    it('should return 404 for non-existent event/booking and 400 for invalid IDs', async () => {
+      const missingEventBook = await request(app)
+        .post('/api/events/999999/book')
+        .set('Authorization', `Bearer ${user1Token}`)
+        .send({ tickets: 1 });
+      expect(missingEventBook.status).toBe(404);
+
+      const missingEventSeats = await request(app)
+        .post('/api/events/999999/add-seats')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 10 });
+      expect(missingEventSeats.status).toBe(404);
+
+      const missingCancel = await request(app)
+        .post('/api/bookings/999999/cancel')
+        .set('Authorization', `Bearer ${user1Token}`);
+      expect(missingCancel.status).toBe(404);
+
+      const badEventId = await request(app)
+        .post('/api/events/abc/book')
+        .set('Authorization', `Bearer ${user1Token}`)
+        .send({ tickets: 1 });
+      expect(badEventId.status).toBe(400);
+    });
+  });
 });
