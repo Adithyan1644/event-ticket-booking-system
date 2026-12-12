@@ -1,56 +1,56 @@
 PASS tests/bookings.test.ts
   Bookings, Add-Seats & Cancellation (TDD)
     POST /api/events/:id/book
-      √ should book tickets, decrease seatsAvailable, and store totalPrice snapshot and CONFIRMED status (344 ms)
-      √ should reject 0, negative, decimal, or exceeding ticket counts (400) without changing seatsAvailable (61 ms)
-      √ should reject booking a past event (400) without changing seatsAvailable (53 ms)
+      √ should book tickets, decrease seatsAvailable, and store totalPrice snapshot and CONFIRMED status (375 ms)
+      √ should reject 0, negative, decimal, or exceeding ticket counts (400) without changing seatsAvailable (128 ms)
+      √ should reject booking a past event (400) without changing seatsAvailable (112 ms)
     POST /api/events/:id/add-seats
-      √ should allow Admin to add seats, forbid non-admin (403), and reject invalid seat counts (400) (60 ms)
+      √ should allow Admin to add seats, forbid non-admin (403), and reject invalid seat counts (400) (129 ms)
     GET /api/bookings/me
-      √ should return only the logged-in user bookings with event details (53 ms)
+      √ should return only the logged-in user bookings with event details (113 ms)
     POST /api/bookings/:id/cancel
-      √ should allow owner to cancel before event start, restore seats, and prevent cancelling twice (61 ms)
-      √ should reject cancelling a booking after the event has already started (400) (53 ms)
+      √ should allow owner to cancel before event start, restore seats, and prevent cancelling twice (135 ms)
+      √ should reject cancelling a booking after the event has already started (400) (110 ms)
     Not Found & Invalid ID Edge Cases
-      √ should return 404 for non-existent event/booking and 400 for invalid IDs (56 ms)
+      √ should return 404 for non-existent event/booking and 400 for invalid IDs (120 ms)
 
 PASS tests/events.test.ts
   Events Endpoints (TDD)
     POST /api/events
-      √ should allow Admin to create an event and return 201 (299 ms)
-      √ should forbid non-admin users from creating an event (403) (51 ms)
-      √ should reject creating an event with a duplicate eventCode (409) (53 ms)
+      √ should allow Admin to create an event and return 201 (291 ms)
+      √ should forbid non-admin users from creating an event (403) (112 ms)
+      √ should reject creating an event with a duplicate eventCode (409) (117 ms)
     GET /api/events
-      √ should return only upcoming events and exclude past events (52 ms)
+      √ should return only upcoming events and exclude past events (112 ms)
     GET /api/events/search
-      √ should filter by name and venue (case-insensitive) (53 ms)
-      √ should filter by category and price range (53 ms)
-      √ should filter by date range (51 ms)
+      √ should filter by name and venue (case-insensitive) (116 ms)
+      √ should filter by category and price range (116 ms)
+      √ should filter by date range (109 ms)
     PUT /api/events/:id
-      √ should allow Admin to update an event, but reject duplicate eventCode of another event (409) (54 ms)
-      √ should forbid non-admin users from updating an event (403) (51 ms)
+      √ should allow Admin to update an event, but reject duplicate eventCode of another event (409) (114 ms)
+      √ should forbid non-admin users from updating an event (403) (113 ms)
     DELETE /api/events/:id
-      √ should allow Admin to delete an event and forbid non-admin (403) (53 ms)
+      √ should allow Admin to delete an event and forbid non-admin (403) (126 ms)
     Edge Cases & Validation
-      √ should return 404 when updating or deleting a non-existent event and 400 on invalid ID/query params (61 ms)
+      √ should return 404 when updating or deleting a non-existent event and 400 on invalid ID/query params (131 ms)
 
 PASS tests/auth.test.ts
   Authentication & JWT Protection (TDD)
     POST /api/auth/register
-      √ should register a new user, hash password, omit passwordHash, and return 201 (278 ms)
-      √ should reject duplicate email registration with 409 (53 ms)
-      √ should reject invalid registration payloads with 400 (2 ms)
+      √ should register a new user, hash password, omit passwordHash, and return 201 (303 ms)
+      √ should reject duplicate email registration with 409 (117 ms)
+      √ should reject invalid registration payloads with 400 (7 ms)
     POST /api/auth/login
-      √ should log in with valid credentials and return 200 + JWT containing userId and role (99 ms)
-      √ should return 401 when logging in with wrong password (98 ms)
-      √ should return 401 when logging in with unknown email (53 ms)
+      √ should log in with valid credentials and return 200 + JWT containing userId and role (214 ms)
+      √ should return 401 when logging in with wrong password (211 ms)
+      √ should return 401 when logging in with unknown email (109 ms)
     JWT Route Protection
-      √ should return 401 when accessing GET /api/events without a JWT (3 ms)
-      √ should return 401 when accessing GET /api/events with an invalid JWT (2 ms)
+      √ should return 401 when accessing GET /api/events without a JWT (5 ms)
+      √ should return 401 when accessing GET /api/events with an invalid JWT (5 ms)
 
 PASS tests/health.test.ts
   Health Check Endpoint
-    √ GET /api/health should return 200 and PostgreSQL status (2 ms)
+    √ GET /api/health should return 200 and PostgreSQL status (5 ms)
 
 -------------------------|---------|----------|---------|---------|-------------------
 File                     | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
@@ -90,5 +90,5 @@ All files                |   95.87 |    81.44 |   98.48 |   95.79 |
 Test Suites: 4 passed, 4 total
 Tests:       28 passed, 28 total
 Snapshots:   0 total
-Time:        4.688 s
+Time:        7.632 s
 Ran all test suites.
