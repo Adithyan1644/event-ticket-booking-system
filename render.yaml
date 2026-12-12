@@ -12,12 +12,12 @@ services:
       npm --prefix frontend install --include=dev &&
       npm --prefix frontend run build &&
       npm --prefix backend install --include=dev &&
-      npx --prefix backend prisma generate &&
+      npm --prefix backend run prisma:generate &&
       npm --prefix backend run build
     startCommand: >-
       cd backend &&
-      npx prisma migrate deploy &&
-      npx tsx prisma/seed.ts &&
+      npm run prisma:deploy &&
+      npm run prisma:seed &&
       npm start
     healthCheckPath: /api/health
     envVars:
