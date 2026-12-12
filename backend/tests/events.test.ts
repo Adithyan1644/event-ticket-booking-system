@@ -368,6 +368,21 @@ describe('Events Endpoints (TDD)', () => {
         .get('/api/events/search?minPrice=-5')
         .set('Authorization', `Bearer ${userToken}`);
       expect(badQuery.status).toBe(400);
+
+      const invertedPrice = await request(app)
+        .get('/api/events/search?minPrice=200&maxPrice=50')
+        .set('Authorization', `Bearer ${userToken}`);
+      expect(invertedPrice.status).toBe(400);
+
+      const invertedDates = await request(app)
+        .get('/api/events/search?startDate=2027-05-10&endDate=2027-05-01')
+        .set('Authorization', `Bearer ${userToken}`);
+      expect(invertedDates.status).toBe(400);
+
+      const unknownRoute = await request(app)
+        .get('/api/does-not-exist')
+        .set('Authorization', `Bearer ${userToken}`);
+      expect(unknownRoute.status).toBe(404);
     });
   });
 });

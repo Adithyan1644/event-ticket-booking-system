@@ -23,8 +23,11 @@ export function buildEventSearchWhere(
     where.category = { equals: query.category, mode: 'insensitive' };
   }
 
+  let start: Date | undefined;
+  let end: Date | undefined;
+
   if (query.startDate) {
-    const start = new Date(query.startDate);
+    start = new Date(query.startDate);
     if (Number.isNaN(start.getTime())) {
       throw new AppError('Invalid startDate parameter', 400);
     }
@@ -33,14 +36,26 @@ export function buildEventSearchWhere(
 
   if (query.endDate) {
     const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(query.endDate);
-    const end = new Date(isDateOnly ? `${query.endDate}T23:59:59.999Z` : query.endDate);
+    end = new Date(isDateOnly ? `${query.endDate}T23:59:59.999Z` : query.endDate);
     if (Number.isNaN(end.getTime())) {
       throw new AppError('Invalid endDate parameter', 400);
     }
     dateFilter.lte = end;
   }
 
+  if (start && end && start > end) {
+    throw new AppError('Start date cannot be after end date', 400);
+  }
+
   where.dateTime = dateFilter;
+
+  if (
+    query.minPrice !== undefined &&
+    query.maxPrice !== undefined &&
+    query.minPrice > query.maxPrice
+  ) {
+    throw new AppError('Minimum price cannot exceed maximum price', 400);
+  }
 
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
     where.ticketPrice = {
