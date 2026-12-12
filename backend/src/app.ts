@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes';
-import { authenticate } from './middlewares/auth.middleware';
+import eventRoutes from './routes/event.routes';
 import { errorHandler } from './middlewares/error.middleware';
 
 const app = express();
@@ -18,11 +18,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
-
-// Protected events route placeholder until Events module is implemented in Step 3
-app.get('/api/events', authenticate, (_req, res) => {
-  res.status(200).json([]);
-});
+app.use('/api/events', eventRoutes);
 
 // Centralized error handler (must be registered after all routes)
 app.use(errorHandler);
