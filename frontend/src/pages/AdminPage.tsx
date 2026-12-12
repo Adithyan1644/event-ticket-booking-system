@@ -1,12 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Edit3, Plus, PlusCircle, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertCircle, CheckCircle2, Edit3, Plus, PlusCircle, Search, Trash2, X } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
 import { EventItem } from '../types';
 import { formatBoxOfficeDate, formatCategoryLabel, formatCurrency } from '../utils/formatters';
 import { AdminEventFormModal } from '../components/AdminEventFormModal';
+import { ModalFrame } from '../components/ModalFrame';
 
 export const AdminPage: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [quickFilter, setQuickFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -16,9 +18,11 @@ export const AdminPage: React.FC = () => {
   const [deletingEvent, setDeletingEvent] = useState<EventItem | null>(null);
 
   const [seatInputs, setSeatInputs] = useState<Record<number, string>>({});
+  const [addingSeatId, setAddingSeatId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const fetchEvents = useCallback(async () => {
-    setLoading(true);
+  const fetchEvents = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const { data } = await apiClient.get<EventItem[]>('/events');
@@ -33,6 +37,18 @@ export const AdminPage: React.FC = () => {
   useEffect(() => {
     fetchEvents();
   }, [fetchEvents]);
+
+  const filteredEvents = useMemo(() => {
+    const q = quickFilter.trim().toLowerCase();
+    if (!q) return events;
+    return events.filter(
+      (ev) =>
+        ev.eventCode.toLowerCase().includes(q) ||
+        ev.name.toLowerCase().includes(q) ||
+        ev.venue.toLowerCase().includes(q) ||
+        ev.category.toLowerCase().includes(q)
+    );
+  }, [events, quickFilter]);
 
   const handleOpenCreate = () => {
     setEditingEvent(null);
@@ -49,7 +65,7 @@ export const AdminPage: React.FC = () => {
     setEditingEvent(null);
     setSuccessMsg(msg);
     setError('');
-    fetchEvents();
+    fetchEvents({ silent: true });
   };
 
   const handleAddSeats = async (event: EventItem) => {
@@ -57,18 +73,21 @@ export const AdminPage: React.FC = () => {
     const seats = Number(raw);
     setError('');
     setSuccessMsg('');
+    setAddingSeatId(event.id);
 
     try {
       const { data } = await apiClient.post<EventItem>(`/events/${event.id}/add-seats`, {
         seats,
       });
       setSeatInputs((prev) => ({ ...prev, [event.id]: '' }));
+      setEvents((prev) => prev.map((ev) => (ev.id === event.id ? data : ev)));
       setSuccessMsg(
         `Added ${seats} seat${seats > 1 ? 's' : ''} to "${event.name}". Available seats: ${data.seatsAvailable}.`
       );
-      await fetchEvents();
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to add seats'));
+    } finally {
+      setAddingSeatId(null);
     }
   };
 
@@ -76,14 +95,17 @@ export const AdminPage: React.FC = () => {
     if (!deletingEvent) return;
     setError('');
     setSuccessMsg('');
+    setDeleting(true);
     try {
       await apiClient.delete(`/events/${deletingEvent.id}`);
       setSuccessMsg(`Deleted event "${deletingEvent.name}" (${deletingEvent.eventCode}).`);
+      setEvents((prev) => prev.filter((ev) => ev.id !== deletingEvent.id));
       setDeletingEvent(null);
-      await fetchEvents();
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to delete event'));
       setDeletingEvent(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -99,33 +121,70 @@ export const AdminPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded bg-royal-indigo text-on-royal-indigo font-label text-label-lg hover:opacity-95 shrink-0"
-        >
-          <PlusCircle className="w-4 h-4" aria-hidden="true" />
-          <span>Create Event</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-gutter-md shrink-0">
+          <div className="relative flex items-center">
+            <Search
+              className="w-4 h-4 text-slate-muted absolute left-3 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={quickFilter}
+              onChange={(e) => setQuickFilter(e.target.value)}
+              placeholder="Filter ledger..."
+              aria-label="Filter admin ledger"
+              className="w-56 rounded bg-light-surface-card border border-slate-border pl-9 pr-gutter-md py-gutter-sm font-body text-body-md text-obsidian-ink placeholder:text-slate-muted focus:border-royal-indigo focus:ring-1 focus:ring-royal-indigo focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded bg-royal-indigo text-on-royal-indigo font-label text-label-lg hover:opacity-95 shrink-0"
+          >
+            <PlusCircle className="w-4 h-4" aria-hidden="true" />
+            <span>Create Event</span>
+          </button>
+        </div>
       </section>
 
       {successMsg && (
         <div
           role="status"
-          className="flex items-center gap-gutter-sm p-gutter-md rounded-md bg-emerald-tint border border-emerald-container text-emerald-available font-body text-body-md box-office-card"
+          className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-emerald-tint border border-emerald-container text-emerald-available font-body text-body-md box-office-card"
         >
-          <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <span>{successMsg}</span>
+          <div className="flex items-center gap-gutter-sm">
+            <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg('')}
+            aria-label="Dismiss notification"
+            className="p-1 rounded hover:bg-emerald-container/40"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-gutter-sm p-gutter-md rounded-md bg-crimson-tint border border-crimson-container text-crimson-soldout font-body text-body-md box-office-card"
+          className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-crimson-tint border border-crimson-container text-crimson-soldout font-body text-body-md box-office-card"
         >
-          <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
+          <div className="flex items-center gap-gutter-sm">
+            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            aria-label="Dismiss error"
+            className="p-1 rounded hover:bg-crimson-container/40"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -135,11 +194,15 @@ export const AdminPage: React.FC = () => {
           <div className="p-gutter-xl font-body text-body-md text-slate-muted">
             Loading box-office ledger...
           </div>
-        ) : events.length === 0 ? (
+        ) : filteredEvents.length === 0 ? (
           <div className="p-gutter-xl text-center">
-            <p className="font-headline text-headline-sm text-obsidian-ink">No upcoming events</p>
+            <p className="font-headline text-headline-sm text-obsidian-ink">
+              {events.length === 0 ? 'No upcoming events' : 'No matching ledger entries'}
+            </p>
             <p className="font-body text-body-md text-slate-muted mt-1">
-              Click &ldquo;Create Event&rdquo; above to publish your first listing.
+              {events.length === 0
+                ? 'Click "Create Event" above to publish your first listing.'
+                : 'Clear your quick filter to see all events.'}
             </p>
           </div>
         ) : (
@@ -157,7 +220,7 @@ export const AdminPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-border">
-                {events.map((event) => (
+                {filteredEvents.map((event) => (
                   <tr key={event.id} className="hover:bg-warm-alabaster/70 transition-colors">
                     <td className="py-3.5 px-4 align-top">
                       <span className="font-mono text-mono-sm text-royal-indigo bg-royal-indigo-tint border border-royal-indigo-container px-2 py-0.5 rounded-full">
@@ -204,15 +267,22 @@ export const AdminPage: React.FC = () => {
                           onChange={(e) =>
                             setSeatInputs((prev) => ({ ...prev, [event.id]: e.target.value }))
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddSeats(event);
+                            }
+                          }}
                           className="w-20 rounded border border-slate-border bg-light-surface-card px-2 py-1 font-mono text-mono-md text-obsidian-ink tabular-nums focus:border-royal-indigo focus:ring-1 focus:ring-royal-indigo"
                         />
                         <button
                           type="button"
+                          disabled={addingSeatId === event.id}
                           onClick={() => handleAddSeats(event)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-tint text-emerald-available border border-emerald-container font-label text-label-md hover:bg-emerald-available hover:text-on-emerald transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-tint text-emerald-available border border-emerald-container font-label text-label-md hover:bg-emerald-available hover:text-on-emerald disabled:opacity-50 transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Add</span>
+                          <span>{addingSeatId === event.id ? '...' : 'Add'}</span>
                         </button>
                       </div>
                     </td>
@@ -257,13 +327,8 @@ export const AdminPage: React.FC = () => {
       )}
 
       {deletingEvent && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian-ink/40 backdrop-blur-xs p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-event-title"
-        >
-          <div className="w-full max-w-md bg-light-surface-card border border-slate-border rounded-md p-gutter-xl box-office-card">
+        <ModalFrame labelledBy="delete-event-title" onClose={() => setDeletingEvent(null)}>
+          <div className="p-gutter-xl">
             <h2 id="delete-event-title" className="font-headline text-headline-md text-obsidian-ink">
               Delete Event?
             </h2>
@@ -282,14 +347,15 @@ export const AdminPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={deleting}
                 onClick={handleConfirmDelete}
-                className="px-gutter-xl py-gutter-sm rounded bg-crimson-soldout text-on-crimson font-label text-label-lg hover:opacity-95"
+                className="px-gutter-xl py-gutter-sm rounded bg-crimson-soldout text-on-crimson font-label text-label-lg hover:opacity-95 disabled:opacity-60"
               >
-                Delete Event
+                {deleting ? 'Deleting...' : 'Delete Event'}
               </button>
             </div>
           </div>
-        </div>
+        </ModalFrame>
       )}
     </>
   );

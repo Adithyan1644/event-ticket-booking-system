@@ -1,5 +1,10 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
-import { apiClient, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../api/client';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  apiClient,
+  TOKEN_STORAGE_KEY,
+  UNAUTHORIZED_EVENT,
+  USER_STORAGE_KEY,
+} from '../api/client';
 import { AuthResponse, User } from '../types';
 
 interface AuthContextValue {
@@ -29,30 +34,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [user, setUser] = useState<User | null>(() => readStoredUser());
 
-  const saveSession = (auth: AuthResponse) => {
+  const saveSession = useCallback((auth: AuthResponse) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, auth.token);
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(auth.user));
     setToken(auth.token);
     setUser(auth.user);
-  };
+  }, []);
 
-  const login = async (email: string, password: string) => {
-    const { data } = await apiClient.post<AuthResponse>('/auth/login', { email, password });
-    saveSession(data);
-  };
-
-  const register = async (name: string, email: string, password: string) => {
-    await apiClient.post('/auth/register', { name, email, password });
-    // Automatically log in right after registering so user enters the dashboard immediately
-    await login(email, password);
-  };
-
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(USER_STORAGE_KEY);
     setToken(null);
     setUser(null);
-  };
+  }, []);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const { data } = await apiClient.post<AuthResponse>('/auth/login', { email, password });
+      saveSession(data);
+    },
+    [saveSession]
+  );
+
+  const register = useCallback(
+    async (name: string, email: string, password: string) => {
+      await apiClient.post('/auth/register', { name, email, password });
+      await login(email, password);
+    },
+    [login]
+  );
+
+  useEffect(() => {
+    const handleUnauthorized = () => logout();
+    window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+  }, [logout]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -64,7 +80,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       register,
       logout,
     }),
-    [token, user]
+    [token, user, login, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Search } from 'lucide-react';
-import { apiClient, getApiErrorMessage } from '../api/client';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, Search, X } from 'lucide-react';
+import { apiClient, getApiErrorMessage, isRequestCanceled } from '../api/client';
 import { BookingItem, EventItem, EventSearchFilters } from '../types';
 import { EventCard } from '../components/EventCard';
 import { BookingModal } from '../components/BookingModal';
@@ -16,65 +16,93 @@ const INITIAL_FILTERS: EventSearchFilters = {
   maxPrice: '',
 };
 
+function buildSearchParams(filters: EventSearchFilters): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (filters.name.trim()) params.name = filters.name.trim();
+  if (filters.venue.trim()) params.venue = filters.venue.trim();
+  if (filters.category && filters.category !== 'All') {
+    params.category = filters.category.toLowerCase();
+  }
+  if (filters.startDate) params.startDate = filters.startDate;
+  if (filters.endDate) params.endDate = filters.endDate;
+  if (filters.minPrice !== '') params.minPrice = filters.minPrice;
+  if (filters.maxPrice !== '') params.maxPrice = filters.maxPrice;
+  return params;
+}
+
 export const HomePage: React.FC = () => {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [filters, setFilters] = useState<EventSearchFilters>(INITIAL_FILTERS);
   const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
 
-  const fetchAllEvents = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const { data } = await apiClient.get<EventItem[]>('/events');
-      setEvents(data);
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load upcoming events'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const abortRef = useRef<AbortController | null>(null);
+  const isInitialMount = useRef(true);
 
-  useEffect(() => {
-    fetchAllEvents();
-  }, [fetchAllEvents]);
+  const runFetch = useCallback(
+    async (activeFilters: EventSearchFilters, { silent = false } = {}) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    setSuccessMsg('');
+      if (!silent) setSearching(true);
+      setError('');
 
-    try {
-      const params: Record<string, string> = {};
-      if (filters.name.trim()) params.name = filters.name.trim();
-      if (filters.venue.trim()) params.venue = filters.venue.trim();
-      if (filters.category && filters.category !== 'All') {
-        params.category = filters.category.toLowerCase();
+      try {
+        const params = buildSearchParams(activeFilters);
+        const hasFilters = Object.keys(params).length > 0;
+        const { data } = hasFilters
+          ? await apiClient.get<EventItem[]>('/events/search', {
+              params,
+              signal: controller.signal,
+            })
+          : await apiClient.get<EventItem[]>('/events', {
+              signal: controller.signal,
+            });
+        setEvents(data);
+      } catch (err) {
+        if (!isRequestCanceled(err)) {
+          setError(getApiErrorMessage(err, 'Failed to load upcoming events'));
+        }
+      } finally {
+        setLoading(false);
+        setSearching(false);
       }
-      if (filters.startDate) params.startDate = filters.startDate;
-      if (filters.endDate) params.endDate = filters.endDate;
-      if (filters.minPrice !== '') params.minPrice = filters.minPrice;
-      if (filters.maxPrice !== '') params.maxPrice = filters.maxPrice;
+    },
+    []
+  );
 
-      const hasFilters = Object.keys(params).length > 0;
-      const { data } = hasFilters
-        ? await apiClient.get<EventItem[]>('/events/search', { params })
-        : await apiClient.get<EventItem[]>('/events');
-      setEvents(data);
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Search failed'));
-    } finally {
-      setLoading(false);
+  // Initial load
+  useEffect(() => {
+    runFetch(INITIAL_FILTERS);
+    return () => abortRef.current?.abort();
+  }, [runFetch]);
+
+  // Smooth 280ms debounced live filtering whenever filters change
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
     }
+    const timer = setTimeout(() => {
+      runFetch(filters, { silent: true });
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [filters, runFetch]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSuccessMsg('');
+    runFetch(filters);
   };
 
   const handleReset = () => {
     setFilters(INITIAL_FILTERS);
     setSuccessMsg('');
-    fetchAllEvents();
+    runFetch(INITIAL_FILTERS);
   };
 
   const handleBookingComplete = (booking: BookingItem) => {
@@ -82,7 +110,15 @@ export const HomePage: React.FC = () => {
     setSuccessMsg(
       `Confirmed ${booking.tickets} ticket${booking.tickets > 1 ? 's' : ''} for "${booking.event.name}" (${formatCurrency(booking.totalPrice)}).`
     );
-    fetchAllEvents();
+    // Immediately update seats locally for zero-lag UX, then silently verify from DB
+    setEvents((prev) =>
+      prev.map((ev) =>
+        ev.id === booking.eventId
+          ? { ...ev, seatsAvailable: Math.max(0, ev.seatsAvailable - booking.tickets) }
+          : ev
+      )
+    );
+    runFetch(filters, { silent: true });
   };
 
   return (
@@ -102,7 +138,12 @@ export const HomePage: React.FC = () => {
             role="status"
             className="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-surface-card text-obsidian-ink border border-slate-border font-mono text-mono-md tabular-nums box-office-card"
           >
-            <span className="w-2 h-2 rounded-full bg-royal-indigo" aria-hidden="true" />
+            <span
+              className={`w-2 h-2 rounded-full ${
+                searching ? 'bg-amber-warning animate-pulse' : 'bg-royal-indigo'
+              }`}
+              aria-hidden="true"
+            />
             <span>
               {events.length} upcoming {events.length === 1 ? 'event' : 'events'}
             </span>
@@ -114,32 +155,52 @@ export const HomePage: React.FC = () => {
       {successMsg && (
         <div
           role="status"
-          className="flex items-center gap-gutter-sm p-gutter-md rounded-md bg-emerald-tint border border-emerald-container text-emerald-available font-body text-body-md box-office-card"
+          className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-emerald-tint border border-emerald-container text-emerald-available font-body text-body-md box-office-card"
         >
-          <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <span>{successMsg}</span>
+          <div className="flex items-center gap-gutter-sm">
+            <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg('')}
+            aria-label="Dismiss notification"
+            className="p-1 rounded hover:bg-emerald-container/40"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-gutter-sm p-gutter-md rounded-md bg-crimson-tint border border-crimson-container text-crimson-soldout font-body text-body-md box-office-card"
+          className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-crimson-tint border border-crimson-container text-crimson-soldout font-body text-body-md box-office-card"
         >
-          <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
+          <div className="flex items-center gap-gutter-sm">
+            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            aria-label="Dismiss error"
+            className="p-1 rounded hover:bg-crimson-container/40"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* Search & Filter Card */}
+      {/* Search & Filter Card (12-column grid for crisp date input spacing) */}
       <section aria-label="Search and filter events">
         <form
-          onSubmit={handleSearch}
+          onSubmit={handleSearchSubmit}
           className="bg-light-surface-card border border-slate-border rounded-md p-gutter-xl box-office-card"
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-lg">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-gutter-lg">
             {/* Event Name */}
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-gutter-xs lg:col-span-3">
               <span className="font-label text-label-md text-obsidian-ink">Event Name</span>
               <div className="relative flex items-center">
                 <Search
@@ -157,7 +218,7 @@ export const HomePage: React.FC = () => {
             </label>
 
             {/* Venue */}
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-gutter-xs lg:col-span-3">
               <span className="font-label text-label-md text-obsidian-ink">Venue</span>
               <input
                 type="text"
@@ -169,7 +230,7 @@ export const HomePage: React.FC = () => {
             </label>
 
             {/* Category */}
-            <label className="flex flex-col gap-gutter-xs">
+            <label className="flex flex-col gap-gutter-xs lg:col-span-2">
               <span className="font-label text-label-md text-obsidian-ink">Category</span>
               <select
                 value={filters.category}
@@ -185,26 +246,25 @@ export const HomePage: React.FC = () => {
             </label>
 
             {/* Date Range */}
-            <div className="grid grid-cols-2 gap-gutter-sm">
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-obsidian-ink">Start Date</span>
-                <input
-                  type="date"
-                  value={filters.startDate}
-                  onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-                  className="w-full rounded bg-light-surface-card border border-slate-border px-gutter-sm py-gutter-sm font-mono text-mono-md text-obsidian-ink focus:border-royal-indigo focus:ring-1 focus:ring-royal-indigo focus:outline-none"
-                />
-              </label>
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-obsidian-ink">End Date</span>
-                <input
-                  type="date"
-                  value={filters.endDate}
-                  onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-                  className="w-full rounded bg-light-surface-card border border-slate-border px-gutter-sm py-gutter-sm font-mono text-mono-md text-obsidian-ink focus:border-royal-indigo focus:ring-1 focus:ring-royal-indigo focus:outline-none"
-                />
-              </label>
-            </div>
+            <label className="flex flex-col gap-gutter-xs lg:col-span-2">
+              <span className="font-label text-label-md text-obsidian-ink">Start Date</span>
+              <input
+                type="date"
+                value={filters.startDate}
+                onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+                className="w-full rounded bg-light-surface-card border border-slate-border px-gutter-sm py-gutter-sm font-mono text-mono-md text-obsidian-ink focus:border-royal-indigo focus:ring-1 focus:ring-royal-indigo focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-gutter-xs lg:col-span-2">
+              <span className="font-label text-label-md text-obsidian-ink">End Date</span>
+              <input
+                type="date"
+                value={filters.endDate}
+                onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+                className="w-full rounded bg-light-surface-card border border-slate-border px-gutter-sm py-gutter-sm font-mono text-mono-md text-obsidian-ink focus:border-royal-indigo focus:ring-1 focus:ring-royal-indigo focus:outline-none"
+              />
+            </label>
           </div>
 
           {/* Second row: Price Range + Actions */}

@@ -1,20 +1,24 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Calendar, CheckCircle2, Clock, MapPin, Ticket, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, Clock, MapPin, Ticket, X, XCircle } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
 import { BookingItem } from '../types';
 import { formatBoxOfficeDate, formatCategoryLabel, formatCurrency } from '../utils/formatters';
+import { ModalFrame } from '../components/ModalFrame';
+
+type BookingFilter = 'ALL' | 'CONFIRMED' | 'CANCELLED';
 
 export const MyBookingsPage: React.FC = () => {
   const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [statusFilter, setStatusFilter] = useState<BookingFilter>('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [confirmBooking, setConfirmBooking] = useState<BookingItem | null>(null);
   const [cancellingId, setCancellingId] = useState<number | null>(null);
 
-  const fetchBookings = useCallback(async () => {
-    setLoading(true);
+  const fetchBookings = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const { data } = await apiClient.get<BookingItem[]>('/bookings/me');
@@ -30,6 +34,20 @@ export const MyBookingsPage: React.FC = () => {
     fetchBookings();
   }, [fetchBookings]);
 
+  const counts = useMemo(
+    () => ({
+      ALL: bookings.length,
+      CONFIRMED: bookings.filter((b) => b.status === 'CONFIRMED').length,
+      CANCELLED: bookings.filter((b) => b.status === 'CANCELLED').length,
+    }),
+    [bookings]
+  );
+
+  const visibleBookings = useMemo(() => {
+    if (statusFilter === 'ALL') return bookings;
+    return bookings.filter((b) => b.status === statusFilter);
+  }, [bookings, statusFilter]);
+
   const handleConfirmCancel = async () => {
     if (!confirmBooking) return;
     setCancellingId(confirmBooking.id);
@@ -40,8 +58,11 @@ export const MyBookingsPage: React.FC = () => {
       setSuccessMsg(
         `Cancelled ${confirmBooking.tickets} ticket${confirmBooking.tickets > 1 ? 's' : ''} for "${confirmBooking.event.name}". Seats have been returned to availability.`
       );
+      setBookings((prev) =>
+        prev.map((b) => (b.id === confirmBooking.id ? { ...b, status: 'CANCELLED' } : b))
+      );
       setConfirmBooking(null);
-      await fetchBookings();
+      fetchBookings({ silent: true });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to cancel booking'));
       setConfirmBooking(null);
@@ -62,36 +83,62 @@ export const MyBookingsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="shrink-0">
-          <span
-            role="status"
-            className="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-surface-card text-obsidian-ink border border-slate-border font-mono text-mono-md tabular-nums box-office-card"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-available" aria-hidden="true" />
-            <span>
-              {bookings.length} {bookings.length === 1 ? 'reservation' : 'reservations'}
-            </span>
-          </span>
+        {/* Status Filter Pills */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-light-surface-card border border-slate-border box-office-card shrink-0">
+          {(['ALL', 'CONFIRMED', 'CANCELLED'] as BookingFilter[]).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setStatusFilter(tab)}
+              className={`px-3 py-1 rounded-full font-mono text-mono-sm transition-colors ${
+                statusFilter === tab
+                  ? 'bg-royal-indigo text-on-royal-indigo'
+                  : 'text-slate-muted hover:text-obsidian-ink'
+              }`}
+            >
+              {tab} ({counts[tab]})
+            </button>
+          ))}
         </div>
       </section>
 
       {successMsg && (
         <div
           role="status"
-          className="flex items-center gap-gutter-sm p-gutter-md rounded-md bg-emerald-tint border border-emerald-container text-emerald-available font-body text-body-md box-office-card"
+          className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-emerald-tint border border-emerald-container text-emerald-available font-body text-body-md box-office-card"
         >
-          <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <span>{successMsg}</span>
+          <div className="flex items-center gap-gutter-sm">
+            <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg('')}
+            aria-label="Dismiss notification"
+            className="p-1 rounded hover:bg-emerald-container/40"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-gutter-sm p-gutter-md rounded-md bg-crimson-tint border border-crimson-container text-crimson-soldout font-body text-body-md box-office-card"
+          className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-crimson-tint border border-crimson-container text-crimson-soldout font-body text-body-md box-office-card"
         >
-          <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
+          <div className="flex items-center gap-gutter-sm">
+            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            aria-label="Dismiss error"
+            className="p-1 rounded hover:bg-crimson-container/40"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -105,12 +152,16 @@ export const MyBookingsPage: React.FC = () => {
             />
           ))}
         </div>
-      ) : bookings.length === 0 ? (
+      ) : visibleBookings.length === 0 ? (
         <div className="bg-light-surface-card border border-slate-border rounded-md p-gutter-xl text-center box-office-card">
           <Ticket className="w-8 h-8 text-royal-indigo mx-auto mb-gutter-sm" aria-hidden="true" />
-          <h2 className="font-headline text-headline-sm text-obsidian-ink">No bookings yet</h2>
+          <h2 className="font-headline text-headline-sm text-obsidian-ink">
+            {bookings.length === 0 ? 'No bookings yet' : `No ${statusFilter.toLowerCase()} bookings`}
+          </h2>
           <p className="font-body text-body-md text-slate-muted mt-1 mb-gutter-lg">
-            Explore upcoming events and reserve your first box-office pass.
+            {bookings.length === 0
+              ? 'Explore upcoming events and reserve your first box-office pass.'
+              : 'Switch the filter above or explore upcoming events.'}
           </p>
           <Link
             to="/"
@@ -121,7 +172,7 @@ export const MyBookingsPage: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-xl items-stretch">
-          {bookings.map((booking) => {
+          {visibleBookings.map((booking) => {
             const isConfirmed = booking.status === 'CONFIRMED';
             const hasEventStarted = new Date(booking.event.dateTime) <= new Date();
             const canCancel = isConfirmed && !hasEventStarted;
@@ -225,13 +276,8 @@ export const MyBookingsPage: React.FC = () => {
 
       {/* Confirmation Modal */}
       {confirmBooking && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian-ink/40 backdrop-blur-xs p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cancel-dialog-title"
-        >
-          <div className="w-full max-w-md bg-light-surface-card border border-slate-border rounded-md p-gutter-xl box-office-card">
+        <ModalFrame labelledBy="cancel-dialog-title" onClose={() => setConfirmBooking(null)}>
+          <div className="p-gutter-xl">
             <h2 id="cancel-dialog-title" className="font-headline text-headline-md text-obsidian-ink">
               Cancel Reservation?
             </h2>
@@ -262,7 +308,7 @@ export const MyBookingsPage: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </ModalFrame>
       )}
     </>
   );
