@@ -1,0 +1,33 @@
+databases:
+  - name: stagepass-db
+    databaseName: etbs_prod
+    plan: free
+
+services:
+  - type: web
+    name: stagepass-etbs
+    runtime: node
+    plan: free
+    buildCommand: >-
+      npm --prefix frontend install --include=dev &&
+      npm --prefix frontend run build &&
+      npm --prefix backend install --include=dev &&
+      npx --prefix backend prisma generate &&
+      npm --prefix backend run build
+    startCommand: >-
+      cd backend &&
+      npx prisma migrate deploy &&
+      npx tsx prisma/seed.ts &&
+      npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: stagepass-db
+          property: connectionString

@@ -84,15 +84,18 @@ async function main() {
     },
   ];
 
-  for (const event of sampleEvents) {
-    await prisma.event.upsert({
-      where: { eventCode: event.eventCode },
-      update: {},
-      create: event,
-    });
+  const existingEventsCount = await prisma.event.count();
+  if (existingEventsCount === 0) {
+    for (const event of sampleEvents) {
+      await prisma.event.upsert({
+        where: { eventCode: event.eventCode },
+        update: {},
+        create: event,
+      });
+    }
   }
 
-  console.log('Seed completed: Admin (admin@etbs.com / Admin@123), Demo User (user@etbs.com / User@123), and 5 sample events.');
+  console.log('Seed completed: Admin (admin@etbs.com / Admin@123), Demo User (user@etbs.com / User@123), and sample events ready.');
 }
 
 main()
