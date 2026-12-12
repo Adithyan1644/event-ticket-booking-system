@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { Role } from '@prisma/client';
 import { UserRepository } from '../repositories/user.repository';
 import { LoginInput, RegisterInput } from '../validators/auth.validator';
+import { AppError } from '../utils/AppError';
 
 export class AuthService {
   private userRepository: UserRepository;
@@ -15,12 +16,26 @@ export class AuthService {
     return process.env.JWT_SECRET || 'fallback-dev-secret';
   }
 
+  private toSafeUser(user: {
+    id: number;
+    name: string;
+    email: string;
+    role: Role;
+    createdAt: Date;
+  }) {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      createdAt: user.createdAt,
+    };
+  }
+
   async register(input: RegisterInput) {
     const existing = await this.userRepository.findByEmail(input.email);
     if (existing) {
-      const error = new Error('Email is already registered') as Error & { statusCode?: number };
-      error.statusCode = 409;
-      throw error;
+      throw new AppError('Email is already registered', 409);
     }
 
     const passwordHash = await bcrypt.hash(input.password, 10);
@@ -31,28 +46,18 @@ export class AuthService {
       role: Role.USER,
     });
 
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      createdAt: user.createdAt,
-    };
+    return this.toSafeUser(user);
   }
 
   async login(input: LoginInput) {
     const user = await this.userRepository.findByEmail(input.email);
     if (!user) {
-      const error = new Error('Invalid email or password') as Error & { statusCode?: number };
-      error.statusCode = 401;
-      throw error;
+      throw new AppError('Invalid email or password', 401);
     }
 
     const isValid = await bcrypt.compare(input.password, user.passwordHash);
     if (!isValid) {
-      const error = new Error('Invalid email or password') as Error & { statusCode?: number };
-      error.statusCode = 401;
-      throw error;
+      throw new AppError('Invalid email or password', 401);
     }
 
     const expiresIn = (process.env.JWT_EXPIRES_IN || '1d') as jwt.SignOptions['expiresIn'];
@@ -64,13 +69,7 @@ export class AuthService {
 
     return {
       token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        createdAt: user.createdAt,
-      },
+      user: this.toSafeUser(user),
     };
   }
 }

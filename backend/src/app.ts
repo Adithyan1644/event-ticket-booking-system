@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes';
 import { authenticate } from './middlewares/auth.middleware';
+import { errorHandler } from './middlewares/error.middleware';
 
 const app = express();
 
@@ -22,5 +23,8 @@ app.use('/api/auth', authRoutes);
 app.get('/api/events', authenticate, (_req, res) => {
   res.status(200).json([]);
 });
+
+// Centralized error handler (must be registered after all routes)
+app.use(errorHandler);
 
 export default app;

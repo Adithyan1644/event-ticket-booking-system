@@ -1,39 +1,25 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { AuthService } from '../services/auth.service';
-import { loginSchema, registerSchema } from '../validators/auth.validator';
+import { LoginInput, RegisterInput } from '../validators/auth.validator';
 
 const authService = new AuthService();
 
 export class AuthController {
-  async register(req: Request, res: Response): Promise<void> {
-    const parsed = registerSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.errors[0]?.message || 'Invalid input' });
-      return;
-    }
-
+  async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = await authService.register(parsed.data);
+      const user = await authService.register(req.body as RegisterInput);
       res.status(201).json({ user });
     } catch (err) {
-      const error = err as Error & { statusCode?: number };
-      res.status(error.statusCode || 500).json({ error: error.message });
+      next(err);
     }
   }
 
-  async login(req: Request, res: Response): Promise<void> {
-    const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.errors[0]?.message || 'Invalid input' });
-      return;
-    }
-
+  async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = await authService.login(parsed.data);
+      const result = await authService.login(req.body as LoginInput);
       res.status(200).json(result);
     } catch (err) {
-      const error = err as Error & { statusCode?: number };
-      res.status(error.statusCode || 500).json({ error: error.message });
+      next(err);
     }
   }
 }
