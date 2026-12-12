@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import authRoutes from './routes/auth.routes';
+import { authenticate } from './middlewares/auth.middleware';
 
 const app = express();
 
@@ -12,6 +14,13 @@ app.use(express.json());
 // Simple health-check route to verify the server is alive
 app.get('/api/health', (_req, res) => {
   res.status(200).json({ status: 'ok', database: 'postgresql' });
+});
+
+app.use('/api/auth', authRoutes);
+
+// Protected events route placeholder until Events module is implemented in Step 3
+app.get('/api/events', authenticate, (_req, res) => {
+  res.status(200).json([]);
 });
 
 export default app;
